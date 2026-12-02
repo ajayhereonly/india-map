@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>भारत | Trishakti Defence Academy</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- D3.js v7 for accurate GeoJSON map rendering & zoom/pan -->
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&family=Tiro+Devanagari+Hindi&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      font-family: 'Poppins', sans-serif;
+      background: radial-gradient(circle at top left, #1e1b4b 0%, #0b1120 52%, #1e1b4b 100%);
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    /* Lock body completely during quiz mode to guarantee ZERO scrolling */
+    body.quiz-locked {
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    .hindi-font {
+      font-family: 'Tiro Devanagari Hindi', 'Poppins', serif;
+    }
+
+    /* Animated tricolor gradient title */
+    .bharat-title {
+      background: linear-gradient(90deg, #ff9933 0%, #ffffff 48%, #22c55e 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 1px 8px rgba(255, 153, 51, 0.35));
+    }
+
+    /* Glassmorphism cards */
+    .glass-card {
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+    }
+
+    /* Zero-Scroll Quiz Screen Root */
+    #gameScreen {
+      height: 100dvh;
+      max-height: 100dvh;
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #gameScreen.hidden {
+      display: none !important;
+    }
+
+    /* Middle Interactive Map Container: takes all remaining vertical space */
+    #mapWrapper {
+      flex: 1 1 0%;
+      min-height: 0;
+      width: 100%;
+      position: relative;
+      overflow: hidden;
+      background: radial-gradient(circle at center, rgba(30, 58, 138, 0.38) 0%, rgba(11, 17, 32, 0.85) 100%);
+    }
+
+    #indiaMapSvg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+    }
+
+    #indiaMapSvg:active {
+      cursor: grabbing;
+    }
+
+    /* State Paths */
+    .state-feature {
+      stroke: #ffffff;
+      stroke-width: 0.75;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      cursor: pointer;
+      transition: filter 0.15s ease, fill 0.18s ease;
+    }
+
+    .state-feature:hover {
+      filter: brightness(1.18);
+    }
+
+    .state-feature.target-highlight {
+      fill: #facc15 !important;
+      stroke: #ffffff !important;
+      stroke-width: 1.8 !important;
+      animation: pulseGold 1s infinite ease-in-out;
+    }
+
+    .state-feature.correct-state {
+      fill: #22c55e !important;
+      stroke: #dcfce7 !important;
+      stroke-width: 2 !important;
+      filter: drop-shadow(0 0 10px rgba(34, 197, 94, 0.95));
+    }
+
+    .state-feature.wrong-state {
+      fill: #ef4444 !important;
+      stroke: #fee2e2 !important;
+      stroke-width: 2 !important;
+      filter: drop-shadow(0 0 10px rgba(239, 68, 68, 0.95));
+    }
+
+    @keyframes pulseGold {
+      0%, 100% {
+        filter: drop-shadow(0 0 5px rgba(250, 204, 21, 0.8));
+      }
+      50% {
+        filter: drop-shadow(0 0 16px rgba(253, 224, 71, 1));
+      }
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.96); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .pop-in {
+      animation: popIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Compact 2x2 Options Grid for Mobile Zero-Scroll */
+    #optionsGrid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 8px 10px 10px;
+    }
+
+    .option-btn {
+      padding: 8px 6px;
+      border-radius: 12px;
+      background: linear-gradient(145deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.95));
+      border: 1.5px solid rgba(148, 163, 184, 0.28);
+      text-align: center;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 52px;
+    }
+
+    .option-btn:hover:not(:disabled) {
+      border-color: rgba(250, 204, 21, 0.75);
+      background: linear-gradient(145deg, rgba(49, 46, 129, 0.9), rgba(30, 27, 75, 0.95));
+    }
+
+    .option-btn:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .option-btn.opt-correct {
+      background: linear-gradient(135deg, #16a34a, #15803d) !important;
+      border-color: #86efac !important;
+      box-shadow: 0 0 14px rgba(34, 197, 94, 0.5);
+    }
+
+    .option-btn.opt-wrong {
+      background: linear-gradient(135deg, #dc2626, #b91c1c) !important;
+      border-color: #fca5a5 !important;
+      box-shadow: 0 0 14px rgba(239, 68, 68, 0.5);
+    }
+
+    /* Confetti Canvas */
+    #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Confetti Canvas for Celebration -->
+  <canvas id="confettiCanvas" class="hidden"></canvas>
+
+  <!-- ===================================================================== -->
+  <!-- 1. START / MENU SCREEN (Mobile-first, clean & vibrant)                -->
+  <!-- ===================================================================== -->
+  <section id="startScreen" class="min-h-[100dvh] w-full flex flex-col items-center justify-center p-3 sm:p-5 pop-in">
+    <div class="glass-card rounded-3xl p-5 sm:p-7 w-full max-w-lg text-center relative overflow-hidden">
+      <!-- Subtle decorative tricolor glow -->
+      <div class="absolute -top-20 -right-20 w-44 h-44 bg-orange-500/20 rounded-full blur-3xl pointer-events-none"></div>
+      <div class="absolute -bottom-20 -left-20 w-44 h-44 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none"></div>
+
+      <!-- Academy Tag -->
+      <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-gradient-to-r from-amber-500/25 to-orange-500/25 border border-amber-400/50 text-amber-200 text-xs font-bold mb-3">
+        <span>🛡️</span> Trishakti Defence Academy
+      </div>
+
+      <!-- Main Title -->
+      <div class="flex items-center justify-center gap-2 mb-1">
+        <span class="text-3xl">🇮🇳</span>
+        <h1 class="text-4xl sm:text-5xl font-black bharat-title tracking-wide">भारत</h1>
+      </div>
+      <p class="text-slate-300 text-xs sm:text-sm mb-4">
+        सटीक भारत मैप क्विज़ • States &amp; UTs (Zero-Scroll Mobile Ready)
+      </p>
+
+      <!-- Map Loading Status Pill -->
+      <div id="menuMapStatus" class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-slate-900/80 border border-white/10 text-[11px] font-semibold text-sky-300 mb-4">
+        <span class="inline-block w-3 h-3 rounded-full border-2 border-sky-400 border-t-transparent animate-spin"></span>
+        <span>भारत का सटीक नक्शा लोड हो रहा है...</span>
+      </div>
+
+      <!-- Mode Selection (Option Chuno is Default) -->
+      <div class="grid grid-cols-2 gap-2.5 mb-4 text-left">
+        <button onclick="selectMode('option')" id="modeOptionBtn" class="p-3.5 rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-500/20 to-orange-600/20 transition relative">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-2xl">🎯</span>
+            <span class="selected-badge px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-400 text-slate-950">DEFAULT</span>
+          </div>
+          <h3 class="text-sm font-extrabold text-white leading-tight">Option Chuno</h3>
+          <p class="text-[10px] text-slate-300 mt-0.5 leading-snug">चमकते राज्य का नाम 4 ऑप्शंस में से चुनें।</p>
+        </button>
+
+        <button onclick="selectMode('click')" id="modeClickBtn" class="p-3.5 rounded-2xl border-2 border-white/15 bg-white/5 hover:bg-white/10 transition relative">
+          <div class="flex items-center justify-between mb-1">
+            <span class="text-2xl">🗺️</span>
+            <span class="selected-badge px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-white/10 text-slate-300 hidden">SELECTED</span>
+          </div>
+          <h3 class="text-sm font-extrabold text-white leading-tight">Map Pe Click</h3>
+          <p class="text-[10px] text-slate-300 mt-0.5 leading-snug">राज्य का नाम पढ़कर नक्शे पर सीधे क्लिक करें।</p>
+        </button>
+      </div>
+
+      <!-- Settings: Timer & Question Count -->
+      <div class="grid grid-cols-2 gap-3 mb-5">
+        <div class="bg-slate-900/60 rounded-2xl p-2.5 border border-white/10">
+          <p class="text-[10px] font-bold text-slate-400 uppercase mb-1.5">⏱️ Timer</p>
+          <div class="grid grid-cols-3 gap-1">
+            <button onclick="selectTimer(5)" id="timer5Btn" class="py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow">5s</button>
+            <button onclick="selectTimer(8)" id="timer8Btn" class="py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:bg-white/10">8s</button>
+            <button onclick="selectTimer(10)" id="timer10Btn" class="py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:bg-white/10">10s</button>
+          </div>
+        </div>
+
+        <div class="bg-slate-900/60 rounded-2xl p-2.5 border border-white/10">
+          <p class="text-[10px] font-bold text-slate-400 uppercase mb-1.5">📋 Questions</p>
+          <div class="grid grid-cols-3 gap-1">
+            <button onclick="selectCount(10)" id="count10Btn" class="py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow">10</button>
+            <button onclick="selectCount(20)" id="count20Btn" class="py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:bg-white/10">20</button>
+            <button onclick="selectCount('all')" id="countallBtn" class="py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:bg-white/10">All</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Start Quiz Button -->
+      <button id="startQuizBtn" onclick="startGame()" disabled class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-orange-500 via-pink-500 to-indigo-600 hover:opacity-95 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold text-base shadow-xl shadow-pink-500/25 transition active:scale-[0.98]">
+        🚀 क्विज़ शुरू करें (Start Quiz)
+      </button>
+
+      <!-- Sound Toggle -->
+      <div class="mt-3 flex items-center justify-center">
+        <button onclick="toggleSound()" class="text-xs text-slate-300 hover:text-white flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/5 border border-white/10">
+          <span class="sound-icon">🔊</span>
+          <span class="sound-label">Sound On</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 2. ZERO-SCROLL MOBILE QUIZ SCREEN (100dvh, Flex Column, No Scroll)    -->
+  <!-- ===================================================================== -->
+  <section id="gameScreen" class="hidden">
+
+    <!-- COMPACT TOP HEADER BAR (~44px height) -->
+    <header class="shrink-0 h-[46px] px-2.5 bg-slate-950/90 border-b border-white/10 flex items-center justify-between gap-1.5 z-30">
+      <!-- Left: Brand + Academy Badge -->
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="text-lg font-black bharat-title leading-none shrink-0">भारत</span>
+        <span class="px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[9px] sm:text-[11px] font-bold truncate max-w-[110px] sm:max-w-none">
+          🛡️ Trishakti Defence Academy
+        </span>
+      </div>
+
+      <!-- Right: Q Counter, Score, Timer, Pause, Home -->
+      <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <span class="px-2 py-1 rounded-lg bg-white/10 text-[11px] font-bold text-slate-100">
+          <span id="qCurrent">1</span>/<span id="qTotal">10</span>
+        </span>
+        <span class="px-2 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-[11px] font-extrabold text-emerald-300">
+          🏆 <span id="scoreDisplay">0</span>
+        </span>
+        <span id="timerPill" class="px-2 py-1 rounded-lg bg-amber-500/20 border border-amber-400/50 text-[11px] font-extrabold text-amber-300 min-w-[38px] text-center">
+          ⏱️<span id="timerDisplay">5</span>s
+        </span>
+        <button id="pauseBtn" onclick="togglePause()" title="Pause" class="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-xs transition">
+          ⏸️
+        </button>
+        <button onclick="goHome()" title="Menu" class="w-7 h-7 rounded-lg bg-indigo-600/80 hover:bg-indigo-500 flex items-center justify-center text-xs transition">
+          🏠
+        </button>
+      </div>
+    </header>
+
+    <!-- SLIM TIMER PROGRESS BAR (3px) -->
+    <div class="shrink-0 w-full h-[3px] bg-slate-800 overflow-hidden">
+      <div id="timerBar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-100 ease-linear" style="width: 100%;"></div>
+    </div>
+
+    <!-- MIDDLE INTERACTIVE MAP CONTAINER (flex: 1; min-height: 0) -->
+    <div id="mapWrapper">
+      <!-- Floating Top-Center Instruction / Feedback Pill -->
+      <div class="absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-md flex justify-center pointer-events-none">
+        <div id="floatingPill" class="px-3.5 py-1.5 rounded-full bg-slate-950/85 backdrop-blur-md border border-amber-400/40 text-xs sm:text-sm font-bold text-amber-200 shadow-lg text-center truncate max-w-full">
+          इस हाईलाइट राज्य को पहचानें
+        </div>
+      </div>
+
+      <!-- Loading Spinner -->
+      <div id="mapLoader" class="absolute inset-0 z-10 bg-slate-950/85 flex flex-col items-center justify-center p-4 text-center">
+        <div class="w-10 h-10 rounded-full border-4 border-amber-400 border-t-transparent animate-spin mb-2"></div>
+        <p class="text-xs font-bold text-white">भारत का मानचित्र लोड हो रहा है...</p>
+      </div>
+
+      <!-- Error Fallback -->
+      <div id="mapError" class="hidden absolute inset-0 z-10 bg-slate-950/90 flex flex-col items-center justify-center p-4 text-center">
+        <div class="text-3xl mb-2">⚠️</div>
+        <p class="text-xs font-bold text-rose-300 mb-2">मानचित्र लोड करने में समस्या आई।</p>
+        <button onclick="loadIndiaGeoJSON()" class="px-4 py-1.5 rounded-xl bg-indigo-600 text-xs font-bold text-white">
+          🔄 Retry
+        </button>
+      </div>
+
+      <!-- Compact Floating Zoom Controls (Bottom-Right) -->
+      <div class="absolute bottom-2.5 right-2.5 z-20 flex flex-col gap-1.5">
+        <button onclick="zoomMap(1.4)" title="Zoom In" class="w-8 h-8 rounded-lg bg-slate-900/85 hover:bg-indigo-600 border border-white/20 text-white font-black text-base flex items-center justify-center shadow-md active:scale-95">
+          +
+        </button>
+        <button onclick="zoomMap(0.72)" title="Zoom Out" class="w-8 h-8 rounded-lg bg-slate-900/85 hover:bg-indigo-600 border border-white/20 text-white font-black text-base flex items-center justify-center shadow-md active:scale-95">
+          −
+        </button>
+        <button onclick="resetZoom()" title="Reset View" class="w-8 h-8 rounded-lg bg-slate-900/85 hover:bg-amber-600 border border-white/20 text-white font-bold text-xs flex items-center justify-center shadow-md active:scale-95">
+          ⟲
+        </button>
+      </div>
+
+      <!-- Pause Overlay -->
+      <div id="pauseOverlay" class="hidden absolute inset-0 z-30 bg-slate-950/85 backdrop-blur-md flex flex-col items-center justify-center p-5 text-center">
+        <div class="text-4xl mb-2">⏸️</div>
+        <h3 class="text-xl font-extrabold text-white mb-1">Quiz Paused</h3>
+        <p class="text-xs text-slate-300 mb-4">Trishakti Defence Academy</p>
+        <button onclick="togglePause()" class="px-7 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 font-bold text-sm text-white shadow-lg">
+          ▶️ Resume Quiz
+        </button>
+      </div>
+
+      <!-- D3 SVG Map -->
+      <svg id="indiaMapSvg"></svg>
+    </div>
+
+    <!-- COMPACT BOTTOM DOCK (Fixed at bottom, never pushed off-screen) -->
+    <div id="bottomDock" class="shrink-0 w-full bg-slate-950/95 border-t border-white/15 z-30">
+      <!-- 2x2 Options Grid (Shown in Option Chuno Mode) -->
+      <div id="optionsGrid">
+        <!-- Dynamically populated 4 compact buttons -->
+      </div>
+
+      <!-- Compact Target/Status Bar (Shown in Map Pe Click Mode) -->
+      <div id="clickModeDock" class="hidden px-3 py-2.5 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p class="text-[10px] text-slate-400 uppercase font-semibold">नक्शे पर खोजें (Tap on Map):</p>
+          <div class="flex items-baseline gap-2 truncate">
+            <span id="clickTargetHi" class="text-lg font-black text-white hindi-font">राजस्थान</span>
+            <span id="clickTargetEn" class="text-xs font-bold text-amber-300">Rajasthan</span>
+          </div>
+        </div>
+        <div class="shrink-0 text-right">
+          <span class="px-2.5 py-1 rounded-lg bg-orange-500/20 border border-orange-400/40 text-xs font-extrabold text-orange-300">
+            🔥 <span id="clickStreak">0</span>
+          </span>
+        </div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 3. FINAL SCORECARD SCREEN                                             -->
+  <!-- ===================================================================== -->
+  <section id="resultScreen" class="hidden min-h-[100dvh] w-full flex flex-col items-center justify-center p-3 sm:p-5 pop-in">
+    <div class="glass-card rounded-3xl p-5 sm:p-7 w-full max-w-xl text-center relative overflow-hidden">
+      <div class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 text-xs font-bold mb-3">
+        <span>🛡️</span> Trishakti Defence Academy • Scorecard
+      </div>
+
+      <h2 class="text-2xl sm:text-3xl font-black text-white mb-1">क्विज़ पूरा हुआ! 🎉</h2>
+      <p id="resultMessage" class="text-xs sm:text-sm text-slate-300 mb-3">शानदार प्रदर्शन!</p>
+
+      <!-- Star Rating -->
+      <div id="starRating" class="text-3xl sm:text-4xl mb-4 tracking-widest">⭐⭐⭐⭐⭐</div>
+
+      <!-- Stats -->
+      <div class="grid grid-cols-3 gap-2.5 mb-5">
+        <div class="bg-slate-900/70 border border-white/10 rounded-2xl p-3">
+          <p class="text-[10px] text-slate-400 font-semibold uppercase">Marks</p>
+          <p class="text-xl sm:text-2xl font-black text-emerald-400 mt-0.5"><span id="finalScore">0</span>/<span id="finalTotal">10</span></p>
+        </div>
+        <div class="bg-slate-900/70 border border-white/10 rounded-2xl p-3">
+          <p class="text-[10px] text-slate-400 font-semibold uppercase">Accuracy</p>
+          <p class="text-xl sm:text-2xl font-black text-sky-400 mt-0.5"><span id="finalAccuracy">0</span>%</p>
+        </div>
+        <div class="bg-slate-900/70 border border-white/10 rounded-2xl p-3">
+          <p class="text-[10px] text-slate-400 font-semibold uppercase">Best Streak</p>
+          <p class="text-xl sm:text-2xl font-black text-amber-400 mt-0.5">🔥 <span id="finalStreak">0</span></p>
+        </div>
+      </div>
+
+      <!-- Revision List for Wrong Answers -->
+      <div class="text-left bg-slate-900/70 border border-white/10 rounded-2xl p-3.5 mb-5">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-xs sm:text-sm font-extrabold text-rose-300 flex items-center gap-1.5">
+            <span>📚</span> रिवीजन लिस्ट (Wrong Answers)
+          </h3>
+          <span id="missedCountBadge" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-300 border border-rose-400/30">0</span>
+        </div>
+        <div id="missedList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+          <!-- Dynamically populated -->
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-wrap items-center justify-center gap-2.5">
+        <button onclick="startGame()" class="flex-1 sm:flex-none px-6 py-3 rounded-2xl bg-gradient-to-r from-orange-500 via-pink-500 to-indigo-600 text-white font-extrabold text-sm shadow-lg active:scale-95 transition">
+          🔄 फिर से खेलें
+        </button>
+        <button id="practiceMissedBtn" onclick="startMissedPractice()" class="hidden flex-1 sm:flex-none px-5 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-extrabold text-sm shadow-lg active:scale-95 transition">
+          🎯 गलत राज्यों का अभ्यास
+        </button>
+        <button onclick="goHome()" class="px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/20 border border-white/15 text-white font-bold text-sm transition">
+          🏠 मेनू
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // =========================================================================
+    // 1. GEOJSON SOURCES (Primary + Fallbacks for complete India borders)
+    // =========================================================================
+    const GEOJSON_URLS = [
+      "https://cdn.jsdelivr.net/gh/udit-001/india-maps-data@main/geojson/india.geojson",
+      "https://raw.githubusercontent.com/udit-001/india-maps-data/main/geojson/india.geojson",
+      "https://gist.githubusercontent.com/jbrobst/56c13bbbf9d97d187fea01ca62ea5112/raw/e388c4cae20aa53cb5090210a42ebb9b765c0a36/india_states.geojson"
+    ];
+
+    // =========================================================================
+    // 2. BILINGUAL DICTIONARY FOR ALL INDIAN STATES & UNION TERRITORIES
+    // =========================================================================
+    const STATE_DICTIONARY = {
+      "andhra pradesh": { key: "andhra pradesh", en: "Andhra Pradesh", hi: "आंध्र प्रदेश", cap: "Amaravati" },
+      "arunachal pradesh": { key: "arunachal pradesh", en: "Arunachal Pradesh", hi: "अरुणाचल प्रदेश", cap: "Itanagar" },
+      "assam": { key: "assam", en: "Assam", hi: "असम", cap: "Dispur" },
+      "bihar": { key: "bihar", en: "Bihar", hi: "बिहार", cap: "Patna" },
+      "chhattisgarh": { key: "chhattisgarh", en: "Chhattisgarh", hi: "छत्तीसगढ़", cap: "Raipur" },
+      "goa": { key: "goa", en: "Goa", hi: "गोवा", cap: "Panaji" },
+      "gujarat": { key: "gujarat", en: "Gujarat", hi: "गुजरात", cap: "Gandhinagar" },
+      "haryana": { key: "haryana", en: "Haryana", hi: "हरियाणा", cap: "Chandigarh" },
+      "himachal pradesh": { key: "himachal pradesh", en: "Himachal Pradesh", hi: "हिमाचल प्रदेश", cap: "Shimla" },
+      "jharkhand": { key: "jharkhand", en: "Jharkhand", hi: "झारखंड", cap: "Ranchi" },
+      "karnataka": { key: "karnataka", en: "Karnataka", hi: "कर्नाटक", cap: "Bengaluru" },
+      "kerala": { key: "kerala", en: "Kerala", hi: "केरल", cap: "Thiruvananthapuram" },
+      "madhya pradesh": { key: "madhya pradesh", en: "Madhya Pradesh", hi: "मध्य प्रदेश", cap: "Bhopal" },
+      "maharashtra": { key: "maharashtra", en: "Maharashtra", hi: "महाराष्ट्र", cap: "Mumbai" },
+      "manipur": { key: "manipur", en: "Manipur", hi: "मणिपुर", cap: "Imphal" },
+      "meghalaya": { key: "meghalaya", en: "Meghalaya", hi: "मेघालय", cap: "Shillong" },
+      "mizoram": { key: "mizoram", en: "Mizoram", hi: "मिज़ोरम", cap: "Aizawl" },
+      "nagaland": { key: "nagaland", en: "Nagaland", hi: "नागालैंड", cap: "Kohima" },
+      "odisha": { key: "odisha", en: "Odisha", hi: "ओडिशा", cap: "Bhubaneswar" },
+      "punjab": { key: "punjab", en: "Punjab", hi: "पंजाब", cap: "Chandigarh" },
+      "rajasthan": { key: "rajasthan", en: "Rajasthan", hi: "राजस्थान", cap: "Jaipur" },
+      "sikkim": { key: "sikkim", en: "Sikkim", hi: "सिक्किम", cap: "Gangtok" },
+      "tamil nadu": { key: "tamil nadu", en: "Tamil Nadu", hi: "तमिलनाडु", cap: "Chennai" },
+      "telangana": { key: "telangana", en: "Telangana", hi: "तेलंगाना", cap: "Hyderabad" },
+      "tripura": { key: "tripura", en: "Tripura", hi: "त्रिपुरा", cap: "Agartala" },
+      "uttar pradesh": { key: "uttar pradesh", en: "Uttar Pradesh", hi: "उत्तर प्रदेश", cap: "Lucknow" },
+      "uttarakhand": { key: "uttarakhand", en: "Uttarakhand", hi: "उत्तराखंड", cap: "Dehradun" },
+      "west bengal": { key: "west bengal", en: "West Bengal", hi: "पश्चिम बंगाल", cap: "Kolkata" },
+      "jammu and kashmir": { key: "jammu and kashmir", en: "Jammu & Kashmir", hi: "जम्मू और कश्मीर", cap: "Srinagar / Jammu" },
+      "ladakh": { key: "ladakh", en: "Ladakh", hi: "लद्दाख", cap: "Leh" },
+      "delhi": { key: "delhi", en: "Delhi", hi: "दिल्ली", cap: "New Delhi" },
+      "chandigarh": { key: "chandigarh", en: "Chandigarh", hi: "चंडीगढ़", cap: "Chandigarh" },
+      "puducherry": { key: "puducherry", en: "Puducherry", hi: "पुडुचेरी", cap: "Puducherry" },
+      "andaman and nicobar islands": { key: "andaman and nicobar islands", en: "Andaman & Nicobar", hi: "अंडमान और निकोबार", cap: "Port Blair" },
+      "lakshadweep": { key: "lakshadweep", en: "Lakshadweep", hi: "लक्षद्वीप", cap: "Kavaratti" },
+      "dadra and nagar haveli and daman and diu": { key: "dadra and nagar haveli and daman and diu", en: "DNH & Daman-Diu", hi: "दादरा-नगर हवेली व दमन-दीव", cap: "Daman" }
+    };
+
+    const NAME_ALIASES = {
+      "orissa": "odisha",
+      "uttaranchal": "uttarakhand",
+      "nct of delhi": "delhi",
+      "national capital territory of delhi": "delhi",
+      "new delhi": "delhi",
+      "jammu & kashmir": "jammu and kashmir",
+      "andaman & nicobar island": "andaman and nicobar islands",
+      "andaman & nicobar islands": "andaman and nicobar islands",
+      "andaman and nicobar": "andaman and nicobar islands",
+      "andaman and nicobar island": "andaman and nicobar islands",
+      "dadra & nagar haveli": "dadra and nagar haveli and daman and diu",
+      "dadra and nagar haveli": "dadra and nagar haveli and daman and diu",
+      "daman & diu": "dadra and nagar haveli and daman and diu",
+      "daman and diu": "dadra and nagar haveli and daman and diu",
+      "dadra & nagar haveli and daman & diu": "dadra and nagar haveli and daman and diu",
+      "dnhdd": "dadra and nagar haveli and daman and diu",
+      "pondicherry": "puducherry",
+      "arunanchal pradesh": "arunachal pradesh",
+      "chhatisgarh": "chhattisgarh",
+      "telengana": "telangana"
+    };
+
+    const VIBRANT_PALETTE = [
+      "#60a5fa", "#f472b6", "#34d399", "#fbbf24", "#a78bfa",
+      "#fb923c", "#2dd4bf", "#f87171", "#818cf8", "#4ade80",
+      "#e879f9", "#38bdf8", "#facc15", "#fb7185", "#22d3ee"
+    ];
+
+    // =========================================================================
+    // 3. STATE VARIABLES
+    // =========================================================================
+    let geoData = null;
+    let availableStates = [];
+    let svgSelection = null;
+    let mapGroup = null;
+    let zoomBehavior = null;
+
+    let selectedMode = "option"; // Default: Option Chuno
+    let timerDuration = 5;       // Default: 5s
+    let questionCount = 10;      // Default: 10
+    let soundEnabled = true;
+
+    let quizQueue = [];
+    let currentIndex = 0;
+    let score = 0;
+    let streak = 0;
+    let bestStreak = 0;
+    let missedStates = [];
+    let isPaused = false;
+    let isLocked = false;
+    let timeLeft = 5;
+    let timerInterval = null;
+    let audioCtx = null;
+
+    function resolveStateInfo(properties) {
+      if (!properties) return null;
+      const rawName =
+        properties.ST_NM ||
+        properties.st_nm ||
+        properties.NAME_1 ||
+        properties.name ||
+        properties.shapeName ||
+        properties.state_name ||
+        properties.State_Name ||
+        "";
+
+      const cleaned = String(rawName).trim().toLowerCase().replace(/\s+/g, " ");
+      if (!cleaned) return null;
+
+      const canonical = NAME_ALIASES[cleaned] || cleaned;
+      if (STATE_DICTIONARY[canonical]) return STATE_DICTIONARY[canonical];
+
+      for (const key of Object.keys(STATE_DICTIONARY)) {
+        if (canonical.includes(key) || key.includes(canonical)) {
+          return STATE_DICTIONARY[key];
+        }
+      }
+      return null;
+    }
+
+    // =========================================================================
+    // 4. FETCH GEOJSON & RENDER D3 MAP DYNAMICALLY TO FIT CONTAINER
+    // =========================================================================
+    async function loadIndiaGeoJSON() {
+      const menuStatus = document.getElementById("menuMapStatus");
+      const startBtn = document.getElementById("startQuizBtn");
+      const mapLoader = document.getElementById("mapLoader");
+      const mapError = document.getElementById("mapError");
+
+      mapLoader.classList.remove("hidden");
+      mapError.classList.add("hidden");
+      startBtn.disabled = true;
+
+      let loaded = null;
+      for (const url of GEOJSON_URLS) {
+        try {
+          const response = await fetch(url);
+          if (response.ok) {
+            const json = await response.json();
+            if (json && json.features && json.features.length > 0) {
+              loaded = json;
+              break;
+            }
+          }
+        } catch (err) {
+          console.warn("GeoJSON source failed, trying fallback:", url, err);
+        }
+      }
+
+      if (!loaded) {
+        mapLoader.classList.add("hidden");
+        mapError.classList.remove("hidden");
+        menuStatus.innerHTML = `<span class="text-rose-400">⚠️ मैप लोड नहीं हो सका। इंटरनेट जांचें।</span>`;
+        return;
+      }
+
+      geoData = loaded;
+
+      const seenKeys = new Map();
+      geoData.features.forEach(feature => {
+        const info = resolveStateInfo(feature.properties);
+        if (info) {
+          feature._stateInfo = info;
+          if (!seenKeys.has(info.key)) {
+            seenKeys.set(info.key, info);
+          }
+        } else {
+          feature._stateInfo = null;
+        }
+      });
+
+      availableStates = Array.from(seenKeys.values());
+
+      menuStatus.innerHTML = `<span class="text-emerald-400">✅</span> <span class="text-emerald-200">सटीक भारत मैप तैयार (${availableStates.length} States &amp; UTs)</span>`;
+      startBtn.disabled = false;
+      mapLoader.classList.add("hidden");
+
+      if (!document.getElementById("gameScreen").classList.contains("hidden")) {
+        renderD3Map();
+      }
+    }
+
+    function renderD3Map() {
+      if (!geoData) return;
+
+      const wrapper = document.getElementById("mapWrapper");
+      const rect = wrapper.getBoundingClientRect();
+      const width = Math.max(200, Math.floor(rect.width));
+      const height = Math.max(180, Math.floor(rect.height));
+
+      svgSelection = d3.select("#indiaMapSvg");
+      svgSelection.selectAll("*").remove();
+      svgSelection.attr("width", width).attr("height", height).attr("viewBox", `0 0 ${width} ${height}`);
+
+      mapGroup = svgSelection.append("g").attr("class", "map-group");
+
+      // Leave a little top padding (36px) so the floating instruction pill never overlaps J&K/Ladakh
+      const projection = d3.geoMercator().fitExtent(
+        [[8, 36], [width - 8, height - 8]],
+        geoData
+      );
+      const pathGenerator = d3.geoPath().projection(projection);
+
+      mapGroup
+        .selectAll("path")
+        .data(geoData.features)
+        .enter()
+        .append("path")
+        .attr("d", pathGenerator)
+        .attr("class", "state-feature")
+        .attr("data-state-key", d => (d._stateInfo ? d._stateInfo.key : ""))
+        .attr("fill", (d, i) => VIBRANT_PALETTE[i % VIBRANT_PALETTE.length])
+        .on("click", function (event, d) {
+          event.stopPropagation();
+          if (d._stateInfo) {
+            handleMapClick(d._stateInfo.key);
+          }
+        });
+
+      zoomBehavior = d3.zoom()
+        .scaleExtent([1, 8])
+        .translateExtent([[-width * 0.3, -height * 0.3], [width * 1.3, height * 1.3]])
+        .on("zoom", (event) => {
+          mapGroup.attr("transform", event.transform);
+          mapGroup.selectAll(".state-feature")
+            .style("stroke-width", `${0.75 / Math.sqrt(event.transform.k)}px`);
+        });
+
+      svgSelection.call(zoomBehavior);
+    }
+
+    function zoomMap(factor) {
+      if (!svgSelection || !zoomBehavior) return;
+      svgSelection.transition().duration(260).call(zoomBehavior.scaleBy, factor);
+    }
+
+    function resetZoom() {
+      if (!svgSelection || !zoomBehavior) return;
+      svgSelection.transition().duration(300).call(zoomBehavior.transform, d3.zoomIdentity);
+    }
+
+    // Responsive re-fit on window resize / orientation change
+    let resizeTimeout = null;
+    window.addEventListener("resize", () => {
+      if (!geoData || document.getElementById("gameScreen").classList.contains("hidden")) return;
+      clearTimeout(resizeTimeout);
+      resizeTimeout = setTimeout(() => {
+        renderD3Map();
+        if (selectedMode === "option" && quizQueue[currentIndex]) {
+          highlightStateOnMap(quizQueue[currentIndex].key, "target-highlight");
+        }
+      }, 200);
+    });
+
+    // =========================================================================
+    // 5. AUDIO FEEDBACK (Web Audio API)
+    // =========================================================================
+    function playTone(type) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === "correct") {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.14);
+          gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.24);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.25);
+        } else {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(240, audioCtx.currentTime);
+          osc.frequency.exponentialRampToValueAtTime(140, audioCtx.currentTime + 0.2);
+          gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.24);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.25);
+        }
+      } catch (e) {}
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.querySelectorAll(".sound-icon").forEach(el => el.textContent = soundEnabled ? "🔊" : "🔇");
+      document.querySelectorAll(".sound-label").forEach(el => el.textContent = soundEnabled ? "Sound On" : "Muted");
+    }
+
+    // =========================================================================
+    // 6. MENU SELECTION CONTROLS
+    // =========================================================================
+    function selectMode(mode) {
+      selectedMode = mode;
+      const optBtn = document.getElementById("modeOptionBtn");
+      const clickBtn = document.getElementById("modeClickBtn");
+
+      if (mode === "option") {
+        optBtn.className = "p-3.5 rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-500/20 to-orange-600/20 transition relative";
+        optBtn.querySelector(".selected-badge").className = "selected-badge px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-400 text-slate-950";
+        clickBtn.className = "p-3.5 rounded-2xl border-2 border-white/15 bg-white/5 hover:bg-white/10 transition relative";
+        clickBtn.querySelector(".selected-badge").className = "selected-badge px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-white/10 text-slate-300 hidden";
+      } else {
+        clickBtn.className = "p-3.5 rounded-2xl border-2 border-amber-400 bg-gradient-to-br from-amber-500/20 to-orange-600/20 transition relative";
+        clickBtn.querySelector(".selected-badge").className = "selected-badge px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-amber-400 text-slate-950";
+        optBtn.className = "p-3.5 rounded-2xl border-2 border-white/15 bg-white/5 hover:bg-white/10 transition relative";
+        optBtn.querySelector(".selected-badge").className = "selected-badge px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-white/10 text-slate-300 hidden";
+      }
+    }
+
+    function selectTimer(sec) {
+      timerDuration = sec;
+      [5, 8, 10].forEach(val => {
+        const btn = document.getElementById(`timer${val}Btn`);
+        btn.className = val === sec
+          ? "py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow"
+          : "py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:bg-white/10";
+      });
+    }
+
+    function selectCount(cnt) {
+      questionCount = cnt;
+      [10, 20, "all"].forEach(val => {
+        const btn = document.getElementById(`count${val}Btn`);
+        btn.className = val === cnt
+          ? "py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow"
+          : "py-1.5 rounded-xl text-xs font-bold text-slate-300 hover:bg-white/10";
+      });
+    }
+
+    function shuffle(arr) {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    // =========================================================================
+    // 7. ZERO-SCROLL GAMEPLAY LOGIC
+    // =========================================================================
+    function setFloatingPill(text, type = "neutral") {
+      const pill = document.getElementById("floatingPill");
+      pill.textContent = text;
+      if (type === "correct") {
+        pill.className = "px-3.5 py-1.5 rounded-full bg-emerald-600/95 border border-emerald-300 text-xs sm:text-sm font-extrabold text-white shadow-lg text-center truncate max-w-full";
+      } else if (type === "wrong") {
+        pill.className = "px-3.5 py-1.5 rounded-full bg-rose-600/95 border border-rose-300 text-xs sm:text-sm font-extrabold text-white shadow-lg text-center truncate max-w-full";
+      } else if (type === "timeout") {
+        pill.className = "px-3.5 py-1.5 rounded-full bg-amber-600/95 border border-amber-300 text-xs sm:text-sm font-extrabold text-white shadow-lg text-center truncate max-w-full";
+      } else {
+        pill.className = "px-3.5 py-1.5 rounded-full bg-slate-950/85 backdrop-blur-md border border-amber-400/40 text-xs sm:text-sm font-bold text-amber-200 shadow-lg text-center truncate max-w-full";
+      }
+    }
+
+    function startGame(customQueue = null) {
+      if (!geoData || availableStates.length === 0) return;
+
+      stopConfetti();
+      document.body.classList.add("quiz-locked");
+
+      if (customQueue) {
+        quizQueue = shuffle(customQueue);
+      } else {
+        const shuffled = shuffle(availableStates);
+        quizQueue = questionCount === "all" ? shuffled : shuffled.slice(0, Math.min(questionCount, shuffled.length));
+      }
+
+      currentIndex = 0;
+      score = 0;
+      streak = 0;
+      bestStreak = 0;
+      missedStates = [];
+      isPaused = false;
+      isLocked = false;
+
+      document.getElementById("startScreen").classList.add("hidden");
+      document.getElementById("resultScreen").classList.add("hidden");
+      document.getElementById("gameScreen").classList.remove("hidden");
+      document.getElementById("pauseOverlay").classList.add("hidden");
+      document.getElementById("pauseBtn").textContent = "⏸️";
+
+      document.getElementById("qTotal").textContent = quizQueue.length;
+      document.getElementById("scoreDisplay").textContent = "0";
+      document.getElementById("clickStreak").textContent = "0";
+
+      // Configure bottom dock based on mode
+      if (selectedMode === "option") {
+        document.getElementById("optionsGrid").classList.remove("hidden");
+        document.getElementById("clickModeDock").classList.add("hidden");
+      } else {
+        document.getElementById("optionsGrid").classList.add("hidden");
+        document.getElementById("clickModeDock").classList.remove("hidden");
+      }
+
+      // Render D3 map after Flexbox layout calculates exact #mapWrapper height
+      requestAnimationFrame(() => {
+        renderD3Map();
+        loadQuestion();
+      });
+    }
+
+    function startMissedPractice() {
+      if (missedStates.length > 0) {
+        startGame(missedStates);
+      }
+    }
+
+    function goHome() {
+      clearInterval(timerInterval);
+      stopConfetti();
+      document.body.classList.remove("quiz-locked");
+      document.getElementById("gameScreen").classList.add("hidden");
+      document.getElementById("resultScreen").classList.add("hidden");
+      document.getElementById("startScreen").classList.remove("hidden");
+    }
+
+    function clearMapHighlights() {
+      if (!mapGroup) return;
+      mapGroup.selectAll(".state-feature")
+        .classed("target-highlight", false)
+        .classed("correct-state", false)
+        .classed("wrong-state", false);
+    }
+
+    function highlightStateOnMap(stateKey, className) {
+      if (!mapGroup) return;
+      mapGroup.selectAll(`.state-feature[data-state-key="${stateKey}"]`)
+        .classed(className, true)
+        .raise();
+    }
+
+    function loadQuestion() {
+      clearInterval(timerInterval);
+      clearMapHighlights();
+      isLocked = false;
+
+      if (currentIndex >= quizQueue.length) {
+        showResults();
+        return;
+      }
+
+      const current = quizQueue[currentIndex];
+      document.getElementById("qCurrent").textContent = currentIndex + 1;
+
+      if (selectedMode === "option") {
+        setFloatingPill("इस हाईलाइट राज्य को पहचानें (Identify State)", "neutral");
+        highlightStateOnMap(current.key, "target-highlight");
+        renderOptions(current);
+      } else {
+        setFloatingPill(`मैप पर ${current.hi} (${current.en}) ढूँढें`, "neutral");
+        document.getElementById("clickTargetHi").textContent = current.hi;
+        document.getElementById("clickTargetEn").textContent = current.en;
+      }
+
+      // Start Timer
+      timeLeft = timerDuration;
+      updateTimerUI();
+      timerInterval = setInterval(() => {
+        if (isPaused || isLocked) return;
+        timeLeft = Math.max(0, +(timeLeft - 0.1).toFixed(1));
+        updateTimerUI();
+        if (timeLeft <= 0) {
+          clearInterval(timerInterval);
+          handleTimeout();
+        }
+      }, 100);
+    }
+
+    function updateTimerUI() {
+      document.getElementById("timerDisplay").textContent = Math.ceil(timeLeft);
+      const pct = (timeLeft / timerDuration) * 100;
+      document.getElementById("timerBar").style.width = `${pct}%`;
+    }
+
+    function togglePause() {
+      isPaused = !isPaused;
+      const overlay = document.getElementById("pauseOverlay");
+      const btn = document.getElementById("pauseBtn");
+      if (isPaused) {
+        overlay.classList.remove("hidden");
+        btn.textContent = "▶️";
+      } else {
+        overlay.classList.add("hidden");
+        btn.textContent = "⏸️";
+      }
+    }
+
+    function renderOptions(correctState) {
+      const grid = document.getElementById("optionsGrid");
+      grid.innerHTML = "";
+
+      const distractors = shuffle(availableStates.filter(s => s.key !== correctState.key)).slice(0, 3);
+      const options = shuffle([correctState, ...distractors]);
+
+      options.forEach(opt => {
+        const btn = document.createElement("button");
+        btn.className = "option-btn";
+        btn.dataset.key = opt.key;
+        btn.innerHTML = `
+          <span class="text-[13px] sm:text-sm font-extrabold text-white hindi-font leading-tight truncate max-w-full">${opt.hi}</span>
+          <span class="text-[10px] sm:text-xs font-semibold text-indigo-200 leading-tight truncate max-w-full mt-0.5">${opt.en}</span>
+        `;
+        btn.onclick = () => handleOptionAnswer(opt.key, btn);
+        grid.appendChild(btn);
+      });
+    }
+
+    function handleOptionAnswer(chosenKey, btnEl) {
+      if (selectedMode !== "option" || isLocked || isPaused) return;
+      isLocked = true;
+      clearInterval(timerInterval);
+
+      const current = quizQueue[currentIndex];
+      const allBtns = document.querySelectorAll("#optionsGrid button");
+      allBtns.forEach(b => b.disabled = true);
+
+      if (chosenKey === current.key) {
+        score++;
+        streak++;
+        if (streak > bestStreak) bestStreak = streak;
+        btnEl.classList.add("opt-correct");
+        clearMapHighlights();
+        highlightStateOnMap(current.key, "correct-state");
+        playTone("correct");
+        setFloatingPill(`✅ सही! ${current.hi} (${current.en})`, "correct");
+      } else {
+        streak = 0;
+        missedStates.push(current);
+        btnEl.classList.add("opt-wrong");
+        allBtns.forEach(b => {
+          if (b.dataset.key === current.key) {
+            b.classList.add("opt-correct");
+          }
+        });
+        clearMapHighlights();
+        highlightStateOnMap(current.key, "wrong-state");
+        playTone("wrong");
+        setFloatingPill(`❌ गलत! सही: ${current.hi} (${current.en})`, "wrong");
+      }
+
+      document.getElementById("scoreDisplay").textContent = score;
+
+      setTimeout(() => {
+        currentIndex++;
+        loadQuestion();
+      }, 1050);
+    }
+
+    function handleMapClick(clickedKey) {
+      if (selectedMode !== "click" || isLocked || isPaused) return;
+      isLocked = true;
+      clearInterval(timerInterval);
+
+      const current = quizQueue[currentIndex];
+
+      if (clickedKey === current.key) {
+        score++;
+        streak++;
+        if (streak > bestStreak) bestStreak = streak;
+        highlightStateOnMap(clickedKey, "correct-state");
+        playTone("correct");
+        setFloatingPill(`✅ सही! ${current.hi} (${current.en})`, "correct");
+      } else {
+        streak = 0;
+        missedStates.push(current);
+        highlightStateOnMap(clickedKey, "wrong-state");
+        highlightStateOnMap(current.key, "correct-state");
+        playTone("wrong");
+        const clickedObj = STATE_DICTIONARY[clickedKey];
+        setFloatingPill(`❌ गलत (${clickedObj ? clickedObj.hi : ""}) • सही हरा दिख रहा है`, "wrong");
+      }
+
+      document.getElementById("scoreDisplay").textContent = score;
+      document.getElementById("clickStreak").textContent = streak;
+
+      setTimeout(() => {
+        currentIndex++;
+        loadQuestion();
+      }, 1100);
+    }
+
+    function handleTimeout() {
+      if (isLocked) return;
+      isLocked = true;
+      streak = 0;
+      const current = quizQueue[currentIndex];
+      missedStates.push(current);
+      playTone("wrong");
+
+      clearMapHighlights();
+      highlightStateOnMap(current.key, "correct-state");
+
+      if (selectedMode === "option") {
+        document.querySelectorAll("#optionsGrid button").forEach(b => {
+          b.disabled = true;
+          if (b.dataset.key === current.key) {
+            b.classList.add("opt-correct");
+          }
+        });
+      }
+
+      document.getElementById("clickStreak").textContent = streak;
+      setFloatingPill(`⏰ समय समाप्त! सही: ${current.hi} (${current.en})`, "timeout");
+
+      setTimeout(() => {
+        currentIndex++;
+        loadQuestion();
+      }, 1150);
+    }
+
+    // =========================================================================
+    // 8. FINAL SCORECARD & CONFETTI
+    // =========================================================================
+    function showResults() {
+      clearInterval(timerInterval);
+      document.body.classList.remove("quiz-locked");
+      document.getElementById("gameScreen").classList.add("hidden");
+      document.getElementById("resultScreen").classList.remove("hidden");
+
+      const total = quizQueue.length;
+      const accuracy = Math.round((score / total) * 100);
+
+      document.getElementById("finalScore").textContent = score;
+      document.getElementById("finalTotal").textContent = total;
+      document.getElementById("finalAccuracy").textContent = accuracy;
+      document.getElementById("finalStreak").textContent = bestStreak;
+
+      let stars = 1;
+      let msg = "अच्छी कोशिश! थोड़ा और अभ्यास करें।";
+      if (accuracy >= 90) { stars = 5; msg = "अद्भुत! आप भारत के नक्शे के मास्टर हैं! 🇮🇳"; }
+      else if (accuracy >= 75) { stars = 4; msg = "शानदार प्रदर्शन! बहुत बढ़िया तैयारी है।"; }
+      else if (accuracy >= 55) { stars = 3; msg = "अच्छा प्रयास! कुछ राज्यों का रिवीजन करें।"; }
+      else if (accuracy >= 35) { stars = 2; msg = "ठीक है, लेकिन अभी और प्रैक्टिस चाहिए।"; }
+
+      document.getElementById("starRating").textContent = "⭐".repeat(stars) + "☆".repeat(5 - stars);
+      document.getElementById("resultMessage").textContent = msg;
+
+      if (accuracy >= 50) launchConfetti();
+
+      const missedListEl = document.getElementById("missedList");
+      const missedCountBadge = document.getElementById("missedCountBadge");
+      const practiceBtn = document.getElementById("practiceMissedBtn");
+
+      missedCountBadge.textContent = missedStates.length;
+      missedListEl.innerHTML = "";
+
+      if (missedStates.length === 0) {
+        missedListEl.innerHTML = `
+          <div class="col-span-full text-center py-3 text-emerald-300 font-bold text-xs sm:text-sm">
+            🎉 वाह! आपने एक भी राज्य गलत नहीं किया!
+          </div>`;
+        practiceBtn.classList.add("hidden");
+      } else {
+        practiceBtn.classList.remove("hidden");
+        missedStates.forEach(st => {
+          const item = document.createElement("div");
+          item.className = "p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between gap-2";
+          item.innerHTML = `
+            <div class="min-w-0">
+              <p class="font-bold text-white text-xs sm:text-sm hindi-font truncate">${st.hi}</p>
+              <p class="text-[11px] text-slate-300 truncate">${st.en}</p>
+            </div>
+            <span class="text-[10px] px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-200 font-semibold shrink-0">
+              ${st.cap}
+            </span>
+          `;
+          missedListEl.appendChild(item);
+        });
+      }
+    }
+
+    let confettiAnimId = null;
+    function launchConfetti() {
+      const canvas = document.getElementById("confettiCanvas");
+      canvas.classList.remove("hidden");
+      const ctx = canvas.getContext("2d");
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+
+      const colors = ["#ff9933", "#ffffff", "#22c55e", "#facc15", "#60a5fa", "#f472b6"];
+      const particles = Array.from({ length: 110 }, () => ({
+        x: Math.random() * canvas.width,
+        y: Math.random() * -canvas.height,
+        w: Math.random() * 8 + 4,
+        h: Math.random() * 5 + 3,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        speedY: Math.random() * 3 + 2,
+        speedX: Math.random() * 2 - 1,
+        angle: Math.random() * 360,
+        spin: Math.random() * 6 - 3
+      }));
+
+      let frames = 0;
+      function animate() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles.forEach(p => {
+          p.y += p.speedY;
+          p.x += p.speedX;
+          p.angle += p.spin;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate((p.angle * Math.PI) / 180);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          ctx.restore();
+        });
+        frames++;
+        if (frames < 200) {
+          confettiAnimId = requestAnimationFrame(animate);
+        } else {
+          stopConfetti();
+        }
+      }
+      animate();
+    }
+
+    function stopConfetti() {
+      if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+      document.getElementById("confettiCanvas").classList.add("hidden");
+    }
+
+    window.addEventListener("DOMContentLoaded", loadIndiaGeoJSON);
+  </script>
+</body>
+</html>
